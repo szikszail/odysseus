@@ -608,7 +608,7 @@ class ResearchHandler:
                 pass
         return None
 
-    def get_report_html(self, session_id: str) -> Optional[str]:
+    def get_report_html(self, session_id: str, nonce: str = "") -> Optional[str]:
         """Generate the visual HTML report for a session (always fresh from JSON)."""
         json_path = _research_json_path(session_id)
         if json_path is None:
@@ -630,6 +630,7 @@ class ResearchHandler:
                 category=data.get("category"),
                 session_id=session_id,
                 hidden_images=data.get("hidden_images") or [],
+                nonce=nonce,
             )
             logger.info(f"Visual report generated for {session_id}")
             return html_content

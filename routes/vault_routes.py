@@ -17,6 +17,8 @@ from pydantic import BaseModel
 
 from core.middleware import require_admin
 from core.platform_compat import IS_WINDOWS, safe_chmod, which_tool
+from src.secret_storage import encrypt as _enc, decrypt as _dec
+from src.url_safety import check_outbound_url
 
 logger = logging.getLogger(__name__)
 
@@ -62,17 +64,22 @@ def _load_config() -> dict:
     if VAULT_FILE.exists():
         try:
             data = json.loads(VAULT_FILE.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
+            if not isinstance(data, dict):
+                return {}
+            if "session" in data:
+                data["session"] = _dec(data["session"])
+            return data
         except Exception:
             pass
     return {}
 
 
 def _save_config(cfg: dict):
-    VAULT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    VAULT_FILE.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-    # POSIX: restrict the BW_SESSION store to 0o600. Windows: no-op (profile dir
-    # is ACL-restricted already).
+    out = dict(cfg)
+    if "session" in out and out["session"]:
+        out["session"] = _enc(out["session"])
+    from core.atomic_io import atomic_write_json
+    atomic_write_json(str(VAULT_FILE), out, indent=2)
     safe_chmod(str(VAULT_FILE), 0o600)
 
 
@@ -147,6 +154,9 @@ def setup_vault_routes():
         cfg["email"] = req.email.strip()
 
         if cfg["server_url"]:
+            ok, reason = check_outbound_url(cfg["server_url"])
+            if not ok:
+                return {"ok": False, "error": f"Invalid server URL: {reason}"}
             _, stderr, rc = await _run_bw(["config", "server", cfg["server_url"]])
             if rc != 0:
                 return {"ok": False, "error": f"bw config failed: {stderr[:300]}"}

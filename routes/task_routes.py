@@ -12,10 +12,13 @@ from pydantic import BaseModel
 
 from core.database import SessionLocal, ScheduledTask, TaskRun
 from src.auth_helpers import get_current_user
+from src.rate_limiter import RateLimiter
 from src.task_scheduler import compute_next_run, HOUSEKEEPING_DEFAULTS
 from routes.prefs_routes import _load_for_user, _save_for_user
 
 logger = logging.getLogger(__name__)
+
+_webhook_limiter = RateLimiter(max_requests=20, window_seconds=60)
 
 
 def _maybe_cascade_calendar_event(task) -> None:
@@ -996,8 +999,11 @@ def setup_task_routes(task_scheduler) -> APIRouter:
         ]}
 
     @router.post("/{task_id}/webhook/{token}")
-    async def webhook_trigger(task_id: str, token: str):
+    async def webhook_trigger(request: Request, task_id: str, token: str):
         """Unauthenticated endpoint — the token IS the auth."""
+        ip = request.client.host if request.client else "unknown"
+        if not _webhook_limiter.check(ip):
+            raise HTTPException(429, "Too many requests")
         db = SessionLocal()
         try:
             task = db.query(ScheduledTask).filter(

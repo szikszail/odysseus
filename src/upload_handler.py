@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import threading
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Dict, Any, Optional
 from fastapi import HTTPException, UploadFile
 def secure_filename(filename: str) -> str:
@@ -111,10 +112,10 @@ class UploadHandler:
     
     def inside_base_dir(self, path: str) -> bool:
         """Check if path is inside base directory"""
-        base = os.path.realpath(self.base_dir)
-        p = os.path.realpath(path)
         try:
-            return os.path.commonpath([base, p]) == base
+            return Path(os.path.realpath(path)).is_relative_to(
+                Path(os.path.realpath(self.base_dir))
+            )
         except Exception:
             return False
     

@@ -557,7 +557,7 @@ async def _generate_tmux(cmd: str, request: Request):
     """Run command in a tmux session. Streams output via a log file.
     The tmux session survives browser disconnect — user can reconnect or
     `tmux attach -t <name>` to see it live."""
-    TMUX_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    TMUX_LOG_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     session_id = f"cookbook-{uuid.uuid4().hex[:8]}"
     log_path = TMUX_LOG_DIR / f"{session_id}.log"
 
@@ -672,7 +672,7 @@ async def _generate_win_detached(cmd: str, request: Request):
     (Git Bash) for command-syntax parity; falls back to cmd.exe. There's no
     `tmux attach` equivalent, but the "keeps running if you disconnect" contract
     holds, which is the point of the feature for long Cookbook downloads."""
-    TMUX_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    TMUX_LOG_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     session_id = f"cookbook-{uuid.uuid4().hex[:8]}"
     log_path = TMUX_LOG_DIR / f"{session_id}.log"
     exit_path = TMUX_LOG_DIR / f"{session_id}.exit"

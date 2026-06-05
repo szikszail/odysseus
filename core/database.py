@@ -1585,6 +1585,34 @@ def init_db():
     Initialize the database by creating all tables.
     Should be called when starting the application.
     """
+    # Harden the data directory and its most sensitive files on every startup.
+    # atomic_write_json now creates new files with 0o600 and new dirs with 0o700,
+    # but existing installations need a one-time chmod pass here. safe_chmod is
+    # a no-op on Windows (ACLs already restrict the profile directory).
+    try:
+        from pathlib import Path as _Path
+        from core.platform_compat import safe_chmod as _safe_chmod
+        _data_dir = _Path(__file__).resolve().parent.parent / "data"
+        _data_dir.mkdir(parents=True, exist_ok=True)
+        _safe_chmod(_data_dir, 0o700)
+        for _fname in ("auth.json", "sessions.json", "app.db", "settings.json",
+                       "user_prefs.json", "memory.json", "scheduled_emails.db",
+                       "vault.json", "presets.json"):
+            _p = _data_dir / _fname
+            if _p.exists():
+                _safe_chmod(_p, 0o600)
+    except Exception:
+        pass  # never block startup on a permission error
+
+    # Eagerly generate the Fernet encryption key if it does not yet exist so
+    # encrypted columns work from the first write and the key is created with
+    # the correct 0o600 permissions before any data is stored.
+    try:
+        from src.secret_storage import _get_fernet as _init_fernet
+        _init_fernet()
+    except Exception:
+        pass
+
     _migrate_model_endpoints()
     Base.metadata.create_all(bind=engine)
     _migrate_add_hidden_models_column()
