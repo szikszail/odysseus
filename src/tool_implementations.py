@@ -12,6 +12,8 @@ import os
 import re
 from typing import Any, Dict, List, Optional
 
+from src.secret_storage import encrypt as _enc, decrypt as _dec
+
 MAX_OUTPUT_CHARS = 10_000
 MAX_READ_CHARS = 20_000
 
@@ -4281,12 +4283,15 @@ async def do_manage_contact(content: str, owner: Optional[str] = None) -> Dict:
 # ── Vaultwarden / Bitwarden CLI tools ──
 
 def _load_vault_config() -> Dict:
-    """Load Vaultwarden config from data/vault.json."""
+    """Load Vaultwarden config from data/vault.json, decrypting the session token."""
     from pathlib import Path
     p = Path("data/vault.json")
     if p.exists():
         try:
-            return json.loads(p.read_text(encoding="utf-8"))
+            cfg = json.loads(p.read_text(encoding="utf-8"))
+            if cfg.get("session"):
+                cfg["session"] = _dec(cfg["session"])
+            return cfg
         except Exception:
             pass
     return {}
@@ -4435,8 +4440,9 @@ async def do_vault_unlock(content: str, owner: Optional[str] = None) -> Dict:
     if not session:
         return {"error": "bw returned empty session", "exit_code": 1}
 
-    # Save session to vault.json
+    # Save session to vault.json — encrypt the token before writing
     from pathlib import Path
+    from core.atomic_io import atomic_write_json
     p = Path("data/vault.json")
     cfg = {}
     if p.exists():
@@ -4444,14 +4450,9 @@ async def do_vault_unlock(content: str, owner: Optional[str] = None) -> Dict:
             cfg = json.loads(p.read_text(encoding="utf-8"))
         except Exception:
             pass
-    cfg["session"] = session
+    cfg["session"] = _enc(session)
     from datetime import datetime as _dt
     cfg["unlocked_at"] = _dt.utcnow().isoformat()
-    p.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-    try:
-        import os as _os
-        _os.chmod(str(p), 0o600)
-    except Exception:
-        pass
+    atomic_write_json(p, cfg)
 
     return {"output": "Vault unlocked. Session saved.", "exit_code": 0}

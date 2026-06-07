@@ -670,13 +670,23 @@ async def _direct_fallback(
     # but at least non-interactive code with incidental TERM lookups
     # stops failing. COLUMNS/LINES give terminal-width-aware tools (less,
     # rich, etc.) reasonable defaults instead of 0×0.
+    # Strip secrets from the subprocess environment so a prompt-injected
+    # bash/python call cannot exfiltrate API keys or passwords.
+    _SENSITIVE_ENV_SUFFIXES = (
+        "API_KEY", "SECRET", "PASSWORD", "PRIVATE_KEY",
+        "ACCESS_TOKEN", "AUTH_TOKEN", "WEBHOOK_SECRET", "CLIENT_SECRET",
+    )
     _subproc_env = {
-        **os.environ,
+        k: v for k, v in os.environ.items()
+        if not any(k.upper().endswith(sfx) for sfx in _SENSITIVE_ENV_SUFFIXES)
+        and not any(sfx in k.upper() for sfx in _SENSITIVE_ENV_SUFFIXES)
+    }
+    _subproc_env.update({
         "TERM": "xterm-256color",
         "COLUMNS": "120",
         "LINES": "40",
         "HOME": _AGENT_WORKDIR,
-    }
+    })
 
     try:
         if tool == "bash":

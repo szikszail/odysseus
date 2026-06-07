@@ -183,10 +183,18 @@ class McpManager:
             from mcp.client.stdio import stdio_client
             from contextlib import AsyncExitStack
 
+            _SENSITIVE_ENV_SUFFIXES = (
+                "API_KEY", "SECRET", "PASSWORD", "PRIVATE_KEY",
+                "ACCESS_TOKEN", "AUTH_TOKEN", "WEBHOOK_SECRET", "CLIENT_SECRET",
+            )
+            _clean_env = {
+                k: v for k, v in os.environ.items()
+                if not any(sfx in k.upper() for sfx in _SENSITIVE_ENV_SUFFIXES)
+            }
             server_params = StdioServerParameters(
                 command=command,
                 args=args,
-                env={**os.environ, **env} if env else None,
+                env={**_clean_env, **env} if env else _clean_env,
             )
 
             stack = AsyncExitStack()

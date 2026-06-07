@@ -9,6 +9,35 @@ import os
 import sys
 from pathlib import Path
 
+# Directories that must never be indexed — they contain credentials or system files.
+_HOME = Path.home()
+_BLOCKED_RAG_PATHS: list[Path] = [
+    _HOME / ".ssh",
+    _HOME / ".aws",
+    _HOME / ".config",
+    _HOME / ".gnupg",
+    _HOME / ".netrc",
+    Path("/etc"),
+    Path("/var"),
+    Path("/usr"),
+    Path("/sys"),
+    Path("/proc"),
+    Path("/root"),
+    Path("/private/etc"),  # macOS
+    Path("/private/var"),  # macOS
+]
+
+
+def _is_safe_rag_directory(path: Path) -> bool:
+    """Return False if path is or is under a blocked sensitive directory."""
+    for blocked in _BLOCKED_RAG_PATHS:
+        try:
+            if path == blocked or path.is_relative_to(blocked):
+                return False
+        except Exception:
+            pass
+    return True
+
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool, TextContent
@@ -110,6 +139,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         directory = os.path.abspath(os.path.expanduser(directory))
         if not os.path.isdir(directory):
             return [TextContent(type="text", text=f"Error: Directory not found: {directory}")]
+        if not _is_safe_rag_directory(Path(directory)):
+            return [TextContent(type="text", text=f"Error: Directory '{directory}' is restricted and cannot be indexed.")]
         if not _rag_manager:
             return [TextContent(type="text", text="Error: RAG manager not available")]
         try:
